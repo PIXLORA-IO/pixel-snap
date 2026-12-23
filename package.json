@@ -4,13 +4,13 @@
   "description": "Turn blurry, mixel-ridden pixel art into crisp, grid-aligned, palette-quantized sprites and sprite sheets. Offline, pure JavaScript, zero native dependencies.",
   "license": "MIT",
   "author": "PIXLORA (https://pixlora.io.vn)",
-  "homepage": "https://github.com/choice369/pixel-snap#readme",
+  "homepage": "https://github.com/PIXLORA-IO/pixel-snap#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/choice369/pixel-snap.git"
+    "url": "git+https://github.com/PIXLORA-IO/pixel-snap.git"
   },
   "bugs": {
-    "url": "https://github.com/choice369/pixel-snap/issues"
+    "url": "https://github.com/PIXLORA-IO/pixel-snap/issues"
   },
   "type": "module",
   "main": "./dist/index.cjs",
