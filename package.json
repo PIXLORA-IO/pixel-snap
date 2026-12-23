@@ -1,0 +1,81 @@
+{
+  "name": "pixel-snap",
+  "version": "1.0.0",
+  "description": "Turn blurry, mixel-ridden pixel art into crisp, grid-aligned, palette-quantized sprites and sprite sheets. Offline, pure JavaScript, zero native dependencies.",
+  "license": "MIT",
+  "author": "PIXLORA (https://pixlora.io.vn)",
+  "homepage": "https://github.com/choice369/pixel-snap#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/choice369/pixel-snap.git"
+  },
+  "bugs": {
+    "url": "https://github.com/choice369/pixel-snap/issues"
+  },
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "pixel-snap": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "assets",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
+  },
+  "keywords": [
+    "pixel-art",
+    "pixel-snap",
+    "pixel-art-converter",
+    "sprite-sheet",
+    "sprite",
+    "quantization",
+    "median-cut",
+    "palette",
+    "pico-8",
+    "gameboy",
+    "gamedev",
+    "png",
+    "cli",
+    "typescript"
+  ],
+  "dependencies": {
+    "commander": "^12.1.0",
+    "pngjs": "^7.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^18.19.130",
+    "@types/pngjs": "^6.0.5",
+    "tsup": "^8.5.1",
+    "typescript": "~5.9.3",
+    "vite": "^6.4.6",
+    "vitest": "^3.2.7"
+  }
+}
