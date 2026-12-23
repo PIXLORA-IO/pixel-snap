@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="760" height="160" viewBox="0 0 760 160" role="img" aria-label="pixel-snap">
   <defs>
     <radialGradient id="glowWarm" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#ffb224" stop-opacity="0.24" />
+      <stop offset="0%" stop-color="#ff9a2e" stop-opacity="0.26" />
       <stop offset="100%" stop-color="#ffb224" stop-opacity="0" />
     </radialGradient>
     <radialGradient id="glowCool" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.24" />
+      <stop offset="0%" stop-color="#ff6a00" stop-opacity="0.22" />
       <stop offset="100%" stop-color="#38bdf8" stop-opacity="0" />
     </radialGradient>
     <clipPath id="plMarkClip"><rect x="606" y="14" width="22" height="22" rx="5.5" /></clipPath>
@@ -18,50 +18,50 @@
 
   <!-- Pixel lightning bolt mark -->
   <g shape-rendering="crispEdges">
-    <rect x="190" y="30" width="10" height="10" fill="#ffe066" />
-    <rect x="200" y="30" width="10" height="10" fill="#ffe066" />
-    <rect x="210" y="30" width="10" height="10" fill="#ffe066" />
+    <rect x="190" y="30" width="10" height="10" fill="#ffc04d" />
+    <rect x="200" y="30" width="10" height="10" fill="#ffc04d" />
+    <rect x="210" y="30" width="10" height="10" fill="#ffc04d" />
 
-    <rect x="180" y="40" width="10" height="10" fill="#ffd43b" />
-    <rect x="190" y="40" width="10" height="10" fill="#ffd43b" />
-    <rect x="200" y="40" width="10" height="10" fill="#ffd43b" />
+    <rect x="180" y="40" width="10" height="10" fill="#ffb03c" />
+    <rect x="190" y="40" width="10" height="10" fill="#ffb03c" />
+    <rect x="200" y="40" width="10" height="10" fill="#ffb03c" />
 
-    <rect x="170" y="50" width="10" height="10" fill="#ffc42e" />
-    <rect x="180" y="50" width="10" height="10" fill="#ffc42e" />
-    <rect x="190" y="50" width="10" height="10" fill="#ffc42e" />
+    <rect x="170" y="50" width="10" height="10" fill="#ffa02e" />
+    <rect x="180" y="50" width="10" height="10" fill="#ffa02e" />
+    <rect x="190" y="50" width="10" height="10" fill="#ffa02e" />
 
-    <rect x="160" y="60" width="10" height="10" fill="#ffae24" />
-    <rect x="170" y="60" width="10" height="10" fill="#ffae24" />
-    <rect x="180" y="60" width="10" height="10" fill="#ffae24" />
+    <rect x="160" y="60" width="10" height="10" fill="#ff9022" />
+    <rect x="170" y="60" width="10" height="10" fill="#ff9022" />
+    <rect x="180" y="60" width="10" height="10" fill="#ff9022" />
 
-    <rect x="140" y="70" width="10" height="10" fill="#ffb224" />
-    <rect x="150" y="70" width="10" height="10" fill="#ffa726" />
-    <rect x="160" y="70" width="10" height="10" fill="#ff9a22" />
-    <rect x="170" y="70" width="10" height="10" fill="#ff8f1f" />
-    <rect x="180" y="70" width="10" height="10" fill="#ff8f1f" />
-    <rect x="190" y="70" width="10" height="10" fill="#ff8f1f" />
-    <rect x="200" y="70" width="10" height="10" fill="#ff8f1f" />
+    <rect x="140" y="70" width="10" height="10" fill="#ff8519" />
+    <rect x="150" y="70" width="10" height="10" fill="#fb7a12" />
+    <rect x="160" y="70" width="10" height="10" fill="#f7730f" />
+    <rect x="170" y="70" width="10" height="10" fill="#f0660b" />
+    <rect x="180" y="70" width="10" height="10" fill="#f0660b" />
+    <rect x="190" y="70" width="10" height="10" fill="#f0660b" />
+    <rect x="200" y="70" width="10" height="10" fill="#f0660b" />
 
-    <rect x="180" y="80" width="10" height="10" fill="#4cc9f0" />
-    <rect x="190" y="80" width="10" height="10" fill="#4cc9f0" />
-    <rect x="200" y="80" width="10" height="10" fill="#4cc9f0" />
-    <rect x="210" y="80" width="10" height="10" fill="#4cc9f0" />
+    <rect x="180" y="80" width="10" height="10" fill="#ffffff" />
+    <rect x="190" y="80" width="10" height="10" fill="#ffffff" />
+    <rect x="200" y="80" width="10" height="10" fill="#ffffff" />
+    <rect x="210" y="80" width="10" height="10" fill="#ffffff" />
 
-    <rect x="180" y="90" width="10" height="10" fill="#38bdf8" />
-    <rect x="190" y="90" width="10" height="10" fill="#38bdf8" />
-    <rect x="200" y="90" width="10" height="10" fill="#38bdf8" />
-    <rect x="210" y="90" width="10" height="10" fill="#38bdf8" />
+    <rect x="180" y="90" width="10" height="10" fill="#f2f5f9" />
+    <rect x="190" y="90" width="10" height="10" fill="#f2f5f9" />
+    <rect x="200" y="90" width="10" height="10" fill="#f2f5f9" />
+    <rect x="210" y="90" width="10" height="10" fill="#f2f5f9" />
 
-    <rect x="170" y="100" width="10" height="10" fill="#2ea8f7" />
-    <rect x="180" y="100" width="10" height="10" fill="#2ea8f7" />
-    <rect x="190" y="100" width="10" height="10" fill="#2ea8f7" />
+    <rect x="170" y="100" width="10" height="10" fill="#e2e9f1" />
+    <rect x="180" y="100" width="10" height="10" fill="#e2e9f1" />
+    <rect x="190" y="100" width="10" height="10" fill="#e2e9f1" />
 
-    <rect x="160" y="110" width="10" height="10" fill="#2f8ef5" />
-    <rect x="170" y="110" width="10" height="10" fill="#2f8ef5" />
-    <rect x="180" y="110" width="10" height="10" fill="#2f8ef5" />
+    <rect x="160" y="110" width="10" height="10" fill="#cfd9e5" />
+    <rect x="170" y="110" width="10" height="10" fill="#cfd9e5" />
+    <rect x="180" y="110" width="10" height="10" fill="#cfd9e5" />
 
-    <rect x="150" y="120" width="10" height="10" fill="#3b82f6" />
-    <rect x="160" y="120" width="10" height="10" fill="#3b82f6" />
+    <rect x="150" y="120" width="10" height="10" fill="#b5c0cf" />
+    <rect x="160" y="120" width="10" height="10" fill="#b5c0cf" />
   </g>
 
   <text x="256" y="101" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="78" font-weight="800" letter-spacing="-2"><tspan fill="#9aa4b2">pixel</tspan><tspan fill="#6e7681">-</tspan><tspan fill="#f0f6fc">snap</tspan></text>
