@@ -3,9 +3,19 @@ import path from 'node:path';
 import type { Palette, PaletteColor } from '../types';
 import { isHexColorToken, normalizeColor, parseHexColor } from './utils';
 
-export type BuiltinPaletteName = 'pico8' | 'gameboy' | 'endesga32' | 'sweetie16';
+export type BuiltinPaletteName =
+  | 'pico8'
+  | 'gameboy'
+  | 'endesga32'
+  | 'sweetie16'
+  | 'cga'
+  | 'c64'
+  | 'zxspectrum'
+  | 'slso8'
+  | 'nyx8'
+  | 'steam-lords';
 
-export type PaletteFormat = 'hex' | 'gpl';
+export type PaletteFormat = 'hex' | 'gpl' | 'pal';
 
 const BUILTIN_HEX: Record<BuiltinPaletteName, readonly string[]> = {
   pico8: [
@@ -27,6 +37,21 @@ const BUILTIN_HEX: Record<BuiltinPaletteName, readonly string[]> = {
     '29366f', '3b5dc9', '41a6f6', '73eff7',
     'f4f4f4', '94b0c2', '566c86', '333c57',
   ],
+  cga: ['000000', '55ffff', 'ff55ff', 'ffffff'],
+  c64: [
+    '000000', '626262', '898989', 'adadad', 'ffffff', '9f4e44', 'cb7e75', '6d5412',
+    'a1683c', 'c9d487', '9ae29b', '5cab5e', '6abfc6', '887ecb', '50459b', 'a057a3',
+  ],
+  zxspectrum: [
+    '000000', '0000d8', '0000ff', 'd80000', 'ff0000', 'd800d8', 'ff00ff', '00d800',
+    '00ff00', '00d8d8', '00ffff', 'd8d800', 'ffff00', 'd8d8d8', 'ffffff',
+  ],
+  slso8: ['0d2b45', '203c56', '544e68', '8d697a', 'd08159', 'ffaa5e', 'ffd4a3', 'ffecd6'],
+  nyx8: ['08141e', '0f2a3f', '20394f', 'f6d6bd', 'c3a38a', '997577', '816271', '4e495f'],
+  'steam-lords': [
+    '213b25', '3a604a', '4f7754', 'a19f7c', '77744f', '775c4f', '603b3a', '3b2137',
+    '170e19', '2f213b', '433a60', '4f5277', '65738c', '7c94a1', 'a0b9ba', 'c0d1cc',
+  ],
 };
 
 const PALETTE_ALIASES: Record<string, BuiltinPaletteName> = {
@@ -42,6 +67,20 @@ const PALETTE_ALIASES: Record<string, BuiltinPaletteName> = {
   edg32: 'endesga32',
   sweetie16: 'sweetie16',
   'sweetie-16': 'sweetie16',
+  cga: 'cga',
+  c64: 'c64',
+  commodore64: 'c64',
+  'commodore-64': 'c64',
+  zxspectrum: 'zxspectrum',
+  'zx-spectrum': 'zxspectrum',
+  spectrum: 'zxspectrum',
+  zx: 'zxspectrum',
+  slso8: 'slso8',
+  'slso-8': 'slso8',
+  nyx8: 'nyx8',
+  'nyx-8': 'nyx8',
+  'steam-lords': 'steam-lords',
+  steamlords: 'steam-lords',
 };
 
 function defineBuiltin(name: BuiltinPaletteName, hexes: readonly string[]): Palette {
@@ -60,6 +99,12 @@ export const BUILTIN_PALETTES: Readonly<Record<BuiltinPaletteName, Palette>> = O
   gameboy: defineBuiltin('gameboy', BUILTIN_HEX.gameboy),
   endesga32: defineBuiltin('endesga32', BUILTIN_HEX.endesga32),
   sweetie16: defineBuiltin('sweetie16', BUILTIN_HEX.sweetie16),
+  cga: defineBuiltin('cga', BUILTIN_HEX.cga),
+  c64: defineBuiltin('c64', BUILTIN_HEX.c64),
+  zxspectrum: defineBuiltin('zxspectrum', BUILTIN_HEX.zxspectrum),
+  slso8: defineBuiltin('slso8', BUILTIN_HEX.slso8),
+  nyx8: defineBuiltin('nyx8', BUILTIN_HEX.nyx8),
+  'steam-lords': defineBuiltin('steam-lords', BUILTIN_HEX['steam-lords']),
 });
 
 /** Alias for BUILTIN_PALETTES. */
@@ -70,6 +115,12 @@ export const BUILTIN_PALETTE_NAMES: readonly BuiltinPaletteName[] = Object.freez
   'gameboy',
   'endesga32',
   'sweetie16',
+  'cga',
+  'c64',
+  'zxspectrum',
+  'slso8',
+  'nyx8',
+  'steam-lords',
 ]);
 
 function clonePalette(palette: Palette): Palette {
@@ -246,16 +297,106 @@ function isGplContent(text: string): boolean {
   return firstLine !== undefined && /^GIMP Palette$/i.test(firstLine);
 }
 
-/**
- * Parses palette text. When format is omitted it auto-detects .gpl content
- * via the "GIMP Palette" header and otherwise treats the text as .hex.
- */
-export function parsePalette(text: string, format?: PaletteFormat, name = 'custom'): Palette {
-  const resolvedFormat = format ?? (isGplContent(text) ? 'gpl' : 'hex');
-  return resolvedFormat === 'gpl' ? parseGplPalette(text, name) : parseHexPalette(text, name);
+function isJascPalContent(text: string): boolean {
+  const firstLine = text
+    .replace(/^\uFEFF/, '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find((line) => line.length > 0);
+  return firstLine !== undefined && /^JASC-PAL$/i.test(firstLine);
 }
 
-/** Reads and parses a .hex or .gpl palette file. */
+/**
+ * Parses a JASC-PAL (.pal) palette as written by Paint Shop Pro, Aseprite,
+ * and Lospec: a "JASC-PAL" header, a version line (0100), a color count, then
+ * one "R G B" line per color.
+ */
+export function parseJascPalette(text: string, name = 'custom'): Palette {
+  if (typeof text !== 'string') {
+    throw new TypeError('.pal palette content must be a string.');
+  }
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
+  const entries: Array<{ line: string; lineNo: number }> = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = (lines[index] ?? '').trim();
+    if (line.length > 0) entries.push({ line, lineNo: index + 1 });
+  }
+
+  const header = entries[0];
+  if (!header || !/^JASC-PAL$/i.test(header.line)) {
+    throw new Error(
+      `Invalid .pal palette: line ${header ? header.lineNo : 1} must be the "JASC-PAL" header` +
+        (header ? ` (found "${header.line}").` : '.'),
+    );
+  }
+
+  const version = entries[1];
+  if (!version || !/^\d+$/.test(version.line)) {
+    throw new Error(
+      `Invalid .pal palette: line ${version ? version.lineNo : 2} must be the version number (expected "0100").`,
+    );
+  }
+
+  const countEntry = entries[2];
+  const declaredCount =
+    countEntry && /^\d+$/.test(countEntry.line) ? Number.parseInt(countEntry.line, 10) : Number.NaN;
+  if (!countEntry || !Number.isSafeInteger(declaredCount)) {
+    throw new Error(
+      `Invalid .pal palette: line ${countEntry ? countEntry.lineNo : 3} must be the color count.`,
+    );
+  }
+  if (declaredCount === 0) {
+    throw new Error(`.pal palette "${name}" does not contain any colors.`);
+  }
+
+  const colorEntries = entries.slice(3);
+  if (colorEntries.length < declaredCount) {
+    throw new Error(
+      `Invalid .pal palette: expected ${declaredCount} colors but found ${colorEntries.length}.`,
+    );
+  }
+  if (colorEntries.length > declaredCount) {
+    const extra = colorEntries[declaredCount];
+    throw new Error(
+      `Invalid .pal palette entry on line ${extra ? extra.lineNo : 0}: unexpected content after ${declaredCount} colors` +
+        (extra ? ` ("${extra.line}").` : '.'),
+    );
+  }
+
+  const colors: PaletteColor[] = colorEntries.map((entry) => {
+    const match = /^(\d{1,3})\s+(\d{1,3})\s+(\d{1,3})$/.exec(entry.line);
+    if (!match) {
+      throw new Error(
+        `Invalid .pal palette entry on line ${entry.lineNo}: "${entry.line}". Expected "R G B" with values from 0 to 255.`,
+      );
+    }
+    const r = Number.parseInt(match[1] ?? '', 10);
+    const g = Number.parseInt(match[2] ?? '', 10);
+    const b = Number.parseInt(match[3] ?? '', 10);
+    if (r > 255 || g > 255 || b > 255) {
+      throw new Error(`Invalid .pal palette entry on line ${entry.lineNo}: RGB channels must be 0-255.`);
+    }
+    return { r, g, b };
+  });
+
+  return { name, colors };
+}
+
+/**
+ * Parses palette text. When format is omitted it auto-detects .gpl content
+ * via the "GIMP Palette" header, .pal content via the "JASC-PAL" header, and
+ * otherwise treats the text as .hex.
+ */
+export function parsePalette(text: string, format?: PaletteFormat, name = 'custom'): Palette {
+  const resolvedFormat =
+    format ?? (isJascPalContent(text) ? 'pal' : isGplContent(text) ? 'gpl' : 'hex');
+  if (resolvedFormat === 'pal') return parseJascPalette(text, name);
+  if (resolvedFormat === 'gpl') return parseGplPalette(text, name);
+  if (resolvedFormat === 'hex') return parseHexPalette(text, name);
+  throw new Error(`Unsupported palette format "${String(resolvedFormat)}". Expected hex, gpl, or pal.`);
+}
+
+/** Reads and parses a .hex, .gpl, or .pal palette file. */
 export function parsePaletteFile(filePath: string): Palette {
   let content: string;
   try {
@@ -273,7 +414,7 @@ export function parsePaletteFile(filePath: string): Palette {
 
 /**
  * Resolves a palette source: a built-in palette name (case-insensitive), a
- * path to a .hex/.gpl file, or an inline Palette object.
+ * path to a .hex/.gpl/.pal file, or an inline Palette object.
  */
 export function loadPalette(source: string | Palette): Palette {
   if (typeof source !== 'string') {
@@ -292,7 +433,7 @@ export function loadPalette(source: string | Palette): Palette {
   const filePath = path.resolve(trimmed);
   if (!existsSync(filePath) || !statSync(filePath).isFile()) {
     throw new Error(
-      `Unknown palette "${source}". Use a built-in palette (${BUILTIN_PALETTE_NAMES.join(', ')}) or a path to an existing .hex or .gpl file.`,
+      `Unknown palette "${source}". Use a built-in palette (${BUILTIN_PALETTE_NAMES.join(', ')}) or a path to an existing .hex, .gpl, or .pal file.`,
     );
   }
   return parsePaletteFile(filePath);

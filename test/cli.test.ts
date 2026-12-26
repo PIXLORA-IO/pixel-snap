@@ -104,13 +104,21 @@ describe('pixel-snap CLI', () => {
       '--palette <name|path>',
       '--alpha-threshold <0-255>',
       '--outline <hex>',
+      '--despeckle',
+      '--trim',
+      '--trim-padding <n>',
       '--slice <cols>x<rows>',
       '--tile <w>x<h>',
+      '--margin <n>',
+      '--spacing <n>',
       '--pack',
+      '--columns <n>',
+      '--padding <n>',
       '--format <format>',
       '--json',
       'Examples:',
-      'Built-in palettes: pico8, gameboy, endesga32, sweetie16',
+      'Built-in palettes: pico8, gameboy, endesga32, sweetie16, cga, c64, zxspectrum, slso8, nyx8, steam-lords',
+      'Palette files:     .hex (Lospec), .gpl (GIMP), .pal (JASC-PAL)',
       'Metadata formats:  phaser (default), godot, aseprite, unity',
     ]) {
       expect(help.stdout, snippet).toContain(snippet);
@@ -312,6 +320,35 @@ describe('pixel-snap CLI', () => {
     expect(getPixel(readPngFile(path.join(dir, 'gpl.png')), 0, 0)).toEqual([0, 0, 255, 255]);
   });
 
+  it('supports JASC .pal palettes and the new built-in palettes', async () => {
+    writeFileSync(path.join(dir, 'paint.pal'), 'JASC-PAL\n0100\n2\n255 0 0\n0 0 255\n', 'utf8');
+    writePngFile(path.join(dir, 'warm.png'), makeImage(1, 1, [250, 10, 10, 255]));
+    const palRun = await run(
+      ['warm.png', '-o', 'pal-out.png', '--grid', '1', '--palette', 'paint.pal', '--json'],
+      dir,
+    );
+    expect(palRun.code).toBe(0);
+    expect(palRun.stderr).toBe('');
+    expect(JSON.parse(palRun.stdout).outputs[0].palette).toBe('paint.pal');
+    expect(getPixel(readPngFile(path.join(dir, 'pal-out.png')), 0, 0)).toEqual([255, 0, 0, 255]);
+
+    writePngFile(path.join(dir, 'dark.png'), makeImage(1, 1, [0, 0, 0, 255]));
+    const nyxRun = await run(
+      ['dark.png', '-o', 'nyx-out.png', '--grid', '1', '--palette', 'Nyx 8', '--json'],
+      dir,
+    );
+    expect(nyxRun.code).toBe(0);
+    expect(JSON.parse(nyxRun.stdout).outputs[0].palette).toBe('Nyx 8');
+    expect(getPixel(readPngFile(path.join(dir, 'nyx-out.png')), 0, 0)).toEqual([8, 20, 30, 255]);
+
+    const c64Run = await run(
+      ['warm.png', '-o', 'c64-out.png', '--grid', '1', '--palette', 'commodore64', '--json'],
+      dir,
+    );
+    expect(c64Run.code).toBe(0);
+    expect(getPixel(readPngFile(path.join(dir, 'c64-out.png')), 0, 0)).toEqual([159, 78, 68, 255]);
+  });
+
   it('supports --metric euclidean and perceptual', async () => {
     writeFileSync(path.join(dir, 'metric.hex'), 'c86400\nc8b464\n', 'utf8');
     writePngFile(path.join(dir, 'pixel.png'), makeImage(1, 1, [200, 100, 100, 255]));
@@ -429,6 +466,94 @@ describe('pixel-snap CLI', () => {
     const badOutline = await run(['single.png', '-o', 'x.png', '--outline', '#12'], dir);
     expect(badOutline.code).toBe(1);
     expect(badOutline.stderr).toContain('Invalid hex color');
+  });
+
+  it('supports --despeckle and --trim with diagnostics', async () => {
+    const input = makeImage(4, 4);
+    fillRect(input, 0, 0, 2, 2, GREEN);
+    setPixel(input, 3, 3, RED);
+    writePngFile(path.join(dir, 'dirty.png'), input);
+
+    const cleaned = await run(
+      ['dirty.png', '-o', 'clean.png', '--grid', '1', '--despeckle', '--trim', '--json'],
+      dir,
+    );
+    expect(cleaned.code).toBe(0);
+    expect(cleaned.stderr).toBe('');
+    const summary = JSON.parse(cleaned.stdout) as { outputs: Array<Record<string, unknown>> };
+    const entry = summary.outputs[0]!;
+    expect(entry.despeckled).toBe(1);
+    expect(entry.trimmed).toBe(true);
+    expect(entry.snappedWidth).toBe(4);
+    expect(entry.snappedHeight).toBe(4);
+    expect(entry.outputWidth).toBe(2);
+    expect(entry.outputHeight).toBe(2);
+    expect(entry.colors).toBe(1);
+
+    const output = readPngFile(path.join(dir, 'clean.png'));
+    expect(output.width).toBe(2);
+    expect(output.height).toBe(2);
+    expect(getPixel(output, 0, 0)).toEqual(GREEN);
+    expect(getPixel(output, 1, 1)).toEqual(GREEN);
+
+    const human = await run(
+      ['dirty.png', '-o', 'human.png', '--grid', '1', '--despeckle', '--trim'],
+      dir,
+    );
+    expect(human.code).toBe(0);
+    expect(human.stdout).toContain('1 despeckled, trimmed');
+
+    const padded = await run(
+      [
+        'dirty.png',
+        '-o',
+        'padded.png',
+        '--grid',
+        '1',
+        '--despeckle',
+        '--trim',
+        '--trim-padding',
+        '1',
+        '--json',
+      ],
+      dir,
+    );
+    expect(padded.code).toBe(0);
+    const paddedEntry = (JSON.parse(padded.stdout) as {
+      outputs: Array<Record<string, unknown>>;
+    }).outputs[0]!;
+    expect(paddedEntry.despeckled).toBe(1);
+    expect(paddedEntry.trimmed).toBe(true);
+    expect(paddedEntry.outputWidth).toBe(3);
+    expect(paddedEntry.outputHeight).toBe(3);
+
+    const plain = await run(['dirty.png', '-o', 'plain.png', '--grid', '1', '--json'], dir);
+    expect(plain.code).toBe(0);
+    const plainEntry = (JSON.parse(plain.stdout) as {
+      outputs: Array<Record<string, unknown>>;
+    }).outputs[0]!;
+    expect(plainEntry.despeckled).toBe(0);
+    expect(plainEntry.trimmed).toBe(false);
+
+    const missingTrim = await run(['dirty.png', '--trim-padding', '1'], dir);
+    expect(missingTrim.code).toBe(1);
+    expect(missingTrim.stderr).toContain('--trim-padding requires --trim');
+
+    const badPadding = await run(
+      ['dirty.png', '-o', 'x.png', '--trim', '--trim-padding', 'abc'],
+      dir,
+    );
+    expect(badPadding.code).toBe(1);
+    expect(badPadding.stderr).toContain('Invalid --trim-padding');
+
+    const sliceConflict = await run(['dirty.png', '--slice', '2x2', '--despeckle'], dir);
+    expect(sliceConflict.code).toBe(1);
+    expect(sliceConflict.stderr).toContain('does not apply image conversion options');
+    expect(sliceConflict.stderr).toContain('--despeckle');
+
+    const trimConflict = await run(['dirty.png', '--pack', '--trim'], dir);
+    expect(trimConflict.code).toBe(1);
+    expect(trimConflict.stderr).toContain('--trim');
   });
 
   it('batch converts a directory and protects against overwrites', async () => {
@@ -722,6 +847,133 @@ describe('pixel-snap CLI', () => {
     expect(badFormat.stderr).toContain('Unsupported metadata format');
   });
 
+  it('slices padded sheets with --margin, --spacing, and --fps', async () => {
+    const sheet = makeImage(8, 8);
+    fillRect(sheet, 1, 1, 2, 2, RED);
+    fillRect(sheet, 5, 1, 2, 2, GREEN);
+    fillRect(sheet, 1, 5, 2, 2, BLUE);
+    fillRect(sheet, 5, 5, 2, 2, WHITE);
+    writePngFile(path.join(dir, 'padded-sheet.png'), sheet);
+
+    const result = await run(
+      [
+        'padded-sheet.png',
+        '--slice',
+        '2x2',
+        '--margin',
+        '1',
+        '--spacing',
+        '2',
+        '--fps',
+        '20',
+        '-o',
+        'frames',
+        '--format',
+        'aseprite',
+        '--json',
+      ],
+      dir,
+    );
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe('');
+    const summary = JSON.parse(result.stdout) as {
+      command: string;
+      outputs: Array<{
+        width: number;
+        height: number;
+        columns: number;
+        rows: number;
+        frameWidth: number;
+        frameHeight: number;
+        frameCount: number;
+        frames: Array<{ name: string; x: number; y: number; width: number; height: number }>;
+      }>;
+    };
+    expect(summary.command).toBe('slice');
+    const entry = summary.outputs[0]!;
+    expect(entry.width).toBe(8);
+    expect(entry.height).toBe(8);
+    expect(entry.columns).toBe(2);
+    expect(entry.rows).toBe(2);
+    expect(entry.frameWidth).toBe(2);
+    expect(entry.frameHeight).toBe(2);
+    expect(entry.frameCount).toBe(4);
+    expect(entry.frames.map((frame) => [frame.x, frame.y])).toEqual([
+      [1, 1],
+      [5, 1],
+      [1, 5],
+      [5, 5],
+    ]);
+
+    const frame0 = readPngFile(path.join(dir, 'frames', 'padded-sheet_0.png'));
+    expect(frame0.width).toBe(2);
+    expect(frame0.height).toBe(2);
+    expect(getPixel(frame0, 0, 0)).toEqual(RED);
+    expect(getPixel(readPngFile(path.join(dir, 'frames', 'padded-sheet_3.png')), 1, 1)).toEqual(
+      WHITE,
+    );
+
+    const metadata = JSON.parse(
+      readFileSync(path.join(dir, 'frames', 'padded-sheet.json'), 'utf8'),
+    ) as {
+      frames: Record<
+        string,
+        { frame: { x: number; y: number; w: number; h: number }; duration: number }
+      >;
+    };
+    expect(metadata.frames['padded-sheet_0']!.frame).toEqual({ x: 1, y: 1, w: 2, h: 2 });
+    expect(metadata.frames['padded-sheet_3']!.frame).toEqual({ x: 5, y: 5, w: 2, h: 2 });
+    expect(metadata.frames['padded-sheet_0']!.duration).toBe(50);
+
+    const tiles = await run(
+      [
+        'padded-sheet.png',
+        '--tile',
+        '2x2',
+        '--margin',
+        '1',
+        '--spacing',
+        '2',
+        '-o',
+        'tiles',
+        '--json',
+      ],
+      dir,
+    );
+    expect(tiles.code).toBe(0);
+    const tileEntry = (JSON.parse(tiles.stdout) as {
+      outputs: Array<{ columns: number; rows: number; frames: Array<{ x: number; y: number }> }>;
+    }).outputs[0]!;
+    expect(tileEntry.columns).toBe(2);
+    expect(tileEntry.rows).toBe(2);
+    expect(tileEntry.frames.map((frame) => [frame.x, frame.y])).toEqual([
+      [1, 1],
+      [5, 1],
+      [1, 5],
+      [5, 5],
+    ]);
+
+    const badMargin = await run(['padded-sheet.png', '--slice', '2x2', '--margin', '1.5'], dir);
+    expect(badMargin.code).toBe(1);
+    expect(badMargin.stderr).toContain('Invalid --margin');
+
+    const badSpacing = await run(['padded-sheet.png', '--slice', '2x2', '--spacing', 'x'], dir);
+    expect(badSpacing.code).toBe(1);
+    expect(badSpacing.stderr).toContain('Invalid --spacing');
+
+    const badFps = await run(['padded-sheet.png', '--slice', '2x2', '--fps', '0'], dir);
+    expect(badFps.code).toBe(1);
+    expect(badFps.stderr).toContain('Invalid --fps');
+
+    const padConflict = await run(['padded-sheet.png', '--slice', '2x2', '--padding', '1'], dir);
+    expect(padConflict.code).toBe(1);
+    expect(padConflict.stderr).toContain('--padding is only valid with --pack');
+
+    const tooTight = await run(['padded-sheet.png', '--slice', '2x2', '--margin', '4'], dir);
+    expect(tooTight.code).toBe(1);
+    expect(tooTight.stderr).toContain('leaves no content area');
+  });
+
   it('packs frames into a sprite sheet with metadata and durations', async () => {
     const framesDir = ensureDir(path.join(dir, 'frames'));
     writePngFile(path.join(framesDir, 'hero_0.png'), makeImage(2, 2, RED));
@@ -882,6 +1134,62 @@ describe('pixel-snap CLI', () => {
     const badFormat = await run(['frames', '--pack', '--format', 'xml', '-o', 'sheet.png'], dir);
     expect(badFormat.code).toBe(1);
     expect(badFormat.stderr).toContain('Unsupported metadata format');
+  });
+
+  it('packs with --padding and validates sheet-only flags', async () => {
+    const framesDir = ensureDir(path.join(dir, 'padframes'));
+    writePngFile(path.join(framesDir, 'a.png'), makeImage(2, 2, RED));
+    writePngFile(path.join(framesDir, 'b.png'), makeImage(2, 2, GREEN));
+
+    const result = await run(
+      ['padframes', '--pack', '-o', 'padded.png', '--columns', '2', '--padding', '1', '--json'],
+      dir,
+    );
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe('');
+    const summary = JSON.parse(result.stdout) as {
+      outputs: Array<{
+        width: number;
+        height: number;
+        frames: Array<{ name: string; x: number; y: number; width: number; height: number }>;
+      }>;
+    };
+    const entry = summary.outputs[0]!;
+    expect(entry.width).toBe(5);
+    expect(entry.height).toBe(2);
+    expect(entry.frames.map((frame) => [frame.name, frame.x, frame.y])).toEqual([
+      ['a', 0, 0],
+      ['b', 3, 0],
+    ]);
+    const sheet = readPngFile(path.join(dir, 'padded.png'));
+    expect(sheet.width).toBe(5);
+    expect(sheet.height).toBe(2);
+    expect(getPixel(sheet, 0, 0)).toEqual(RED);
+    expect(getPixel(sheet, 2, 0)).toEqual([0, 0, 0, 0]);
+    expect(getPixel(sheet, 3, 0)).toEqual(GREEN);
+
+    const badPadding = await run(
+      ['padframes', '--pack', '-o', 'sheet.png', '--padding', 'abc'],
+      dir,
+    );
+    expect(badPadding.code).toBe(1);
+    expect(badPadding.stderr).toContain('Invalid --padding');
+
+    const packConflict = await run(['padframes', '--pack', '--margin', '1'], dir);
+    expect(packConflict.code).toBe(1);
+    expect(packConflict.stderr).toContain(
+      '--margin and --spacing are only valid with --slice or --tile',
+    );
+
+    const convertMargin = await run(['padframes/a.png', '-o', 'x.png', '--margin', '1'], dir);
+    expect(convertMargin.code).toBe(1);
+    expect(convertMargin.stderr).toContain(
+      '--margin and --spacing are only valid with --slice or --tile',
+    );
+
+    const convertPadding = await run(['padframes/a.png', '-o', 'x.png', '--padding', '1'], dir);
+    expect(convertPadding.code).toBe(1);
+    expect(convertPadding.stderr).toContain('--padding is only valid with --pack');
   });
 
   it('reports errors on stderr or as JSON with --json', async () => {

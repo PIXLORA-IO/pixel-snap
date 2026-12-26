@@ -1,6 +1,6 @@
 {
   "name": "pixel-snap",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Turn blurry, mixel-ridden pixel art into crisp, grid-aligned, palette-quantized sprites and sprite sheets. Offline, pure JavaScript, zero native dependencies.",
   "license": "MIT",
   "author": "PIXLORA (https://pixlora.io.vn)",
@@ -36,8 +36,12 @@
     "dist",
     "assets",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "sideEffects": false,
   "engines": {
     "node": ">=18"

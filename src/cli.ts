@@ -50,6 +50,8 @@ export interface ConvertOutputSummary {
   mode: SnapMode;
   scale: number;
   colors: number;
+  despeckled: number;
+  trimmed: boolean;
   palette: string | null;
   outline: string | null;
 }
@@ -120,11 +122,17 @@ interface CommandOptions {
   outline?: string;
   outlineMode: string;
   outlineExpand: boolean;
+  despeckle: boolean;
+  trim: boolean;
+  trimPadding?: string;
   scale: string;
   slice?: string;
   tile?: string;
+  margin?: string;
+  spacing?: string;
   pack: boolean;
   columns?: string;
+  padding?: string;
   format?: string;
   fps?: string;
   json: boolean;
@@ -438,6 +446,9 @@ function assertNoConvertOptions(opts: CommandOptions, actionLabel: string): void
   if (opts.outline !== undefined) conflicts.push('--outline');
   if (opts.outlineMode.trim() !== '4') conflicts.push('--outline-mode');
   if (opts.outlineExpand) conflicts.push('--outline-expand');
+  if (opts.despeckle) conflicts.push('--despeckle');
+  if (opts.trim) conflicts.push('--trim');
+  if (opts.trimPadding !== undefined) conflicts.push('--trim-padding');
   if (opts.scale.trim() !== '1') conflicts.push('--scale');
 
   if (conflicts.length > 0) {
@@ -468,8 +479,14 @@ function runConvert(inputs: string[], opts: CommandOptions, ctx: RunContext): Co
   if (opts.columns !== undefined) {
     throw new Error('--columns is only valid with --pack.');
   }
+  if (opts.padding !== undefined) {
+    throw new Error('--padding is only valid with --pack.');
+  }
+  if (opts.margin !== undefined || opts.spacing !== undefined) {
+    throw new Error('--margin and --spacing are only valid with --slice or --tile.');
+  }
   if (opts.fps !== undefined) {
-    throw new Error('--fps is only valid with --pack.');
+    throw new Error('--fps is only valid with --slice, --tile, or --pack.');
   }
   if (opts.format !== undefined) {
     throw new Error('--format is only valid with --slice, --tile, or --pack.');
@@ -485,6 +502,14 @@ function runConvert(inputs: string[], opts: CommandOptions, ctx: RunContext): Co
       ? parseIntegerOption(opts.colors, '--colors', 1, 65536)
       : undefined;
   const outlineMode = parseOutlineModeOption(opts.outlineMode);
+
+  if (opts.trimPadding !== undefined && !opts.trim) {
+    throw new Error('--trim-padding requires --trim.');
+  }
+  const trimPadding =
+    opts.trimPadding !== undefined
+      ? parseIntegerOption(opts.trimPadding, '--trim-padding', 0)
+      : undefined;
 
   if (colors !== undefined && opts.palette !== undefined) {
     throw new Error('Use either --colors or --palette, not both.');
@@ -570,6 +595,9 @@ function runConvert(inputs: string[], opts: CommandOptions, ctx: RunContext): Co
       outline: opts.outline,
       outlineMode,
       outlineExpand: opts.outlineExpand,
+      despeckle: opts.despeckle,
+      trim: opts.trim,
+      trimPadding: opts.trim ? trimPadding : undefined,
     };
     const { image: result, info } = pixelSnapWithInfo(image, snapOptions);
     writePngFile(job.output, result);
@@ -589,15 +617,20 @@ function runConvert(inputs: string[], opts: CommandOptions, ctx: RunContext): Co
       mode: info.mode,
       scale: info.scale,
       colors: info.colors,
+      despeckled: info.despeckled,
+      trimmed: info.trimmed,
       palette: opts.palette ?? null,
       outline: opts.outline ?? null,
     });
 
+    const cleanupNotes =
+      `${info.despeckled > 0 ? `, ${info.despeckled} despeckled` : ''}` +
+      `${info.trimmed ? ', trimmed' : ''}`;
     ctx.log(
       `${displayPath(job.input, ctx.cwd)} -> ${displayPath(job.output, ctx.cwd)} ` +
         `(${info.inputWidth}x${info.inputHeight} -> ${info.outputWidth}x${info.outputHeight}, ` +
         `grid ${info.gridSize}${info.gridDetected ? ' auto' : ''}, ` +
-        `${info.colors} color${info.colors === 1 ? '' : 's'})`,
+        `${info.colors} color${info.colors === 1 ? '' : 's'}${cleanupNotes})`,
     );
   }
 
@@ -611,12 +644,15 @@ function runSlice(inputs: string[], opts: CommandOptions, ctx: RunContext): Slic
   if (opts.columns !== undefined) {
     throw new Error('--columns is only valid with --pack.');
   }
-  if (opts.fps !== undefined) {
-    throw new Error('--fps is only valid with --pack.');
+  if (opts.padding !== undefined) {
+    throw new Error('--padding is only valid with --pack.');
   }
   assertNoConvertOptions(opts, 'Slicing');
 
   const format = parseFormatOption(opts.format);
+  const margin = opts.margin !== undefined ? parseIntegerOption(opts.margin, '--margin', 0) : 0;
+  const spacing = opts.spacing !== undefined ? parseIntegerOption(opts.spacing, '--spacing', 0) : 0;
+  const duration = opts.fps !== undefined ? 1000 / parseFpsOption(opts.fps) : undefined;
   const inputFiles = resolveInputs(inputs, ctx.cwd);
   if (inputFiles.length !== 1) {
     throw new Error(
@@ -627,7 +663,8 @@ function runSlice(inputs: string[], opts: CommandOptions, ctx: RunContext): Slic
   const base = path.basename(inputPath, path.extname(inputPath));
   const namePrefix = sanitizeFramePrefix(base);
 
-  const sliceOptions: SliceOptions = { namePrefix };
+  const sliceOptions: SliceOptions = { namePrefix, margin, spacing };
+  if (duration !== undefined) sliceOptions.duration = duration;
   if (opts.slice !== undefined) {
     const parsed = parsePairOption(opts.slice, '--slice', 'cols', 'rows');
     sliceOptions.columns = parsed.first;
@@ -667,13 +704,17 @@ function runSlice(inputs: string[], opts: CommandOptions, ctx: RunContext): Slic
     });
   }
 
-  const rects: SpriteFrameRect[] = sliced.frames.map((frame) => ({
-    name: frame.name,
-    x: frame.x,
-    y: frame.y,
-    width: frame.width,
-    height: frame.height,
-  }));
+  const rects: SpriteFrameRect[] = sliced.frames.map((frame) => {
+    const rect: SpriteFrameRect = {
+      name: frame.name,
+      x: frame.x,
+      y: frame.y,
+      width: frame.width,
+      height: frame.height,
+    };
+    if (frame.duration !== undefined) rect.duration = frame.duration;
+    return rect;
+  });
   const metadataPath = path.join(outputDir, `${base}.json`);
   const metadataJson = buildMetadataJson(format, {
     width: sliced.width,
@@ -713,11 +754,16 @@ function runSlice(inputs: string[], opts: CommandOptions, ctx: RunContext): Slic
 
 function runPack(inputs: string[], opts: CommandOptions, ctx: RunContext): PackSummary {
   assertNoConvertOptions(opts, 'Packing');
+  if (opts.margin !== undefined || opts.spacing !== undefined) {
+    throw new Error('--margin and --spacing are only valid with --slice or --tile.');
+  }
   const format = parseFormatOption(opts.format);
   const columns =
     opts.columns !== undefined
       ? parseIntegerOption(opts.columns, '--columns', 1)
       : undefined;
+  const padding =
+    opts.padding !== undefined ? parseIntegerOption(opts.padding, '--padding', 0) : undefined;
   const duration = opts.fps !== undefined ? 1000 / parseFpsOption(opts.fps) : undefined;
 
   const inputFiles = resolveInputs(inputs, ctx.cwd);
@@ -761,6 +807,7 @@ function runPack(inputs: string[], opts: CommandOptions, ctx: RunContext): PackS
   const outputName = path.basename(outputPath);
   const packed = packSheet(frameInputs, {
     columns,
+    padding,
     imageName: outputName,
   });
 
@@ -836,19 +883,25 @@ export async function runCli(argv: string[], io: CliIO = {}): Promise<number> {
     .option('-g, --grid <size>', 'pixel block size, or "auto" to detect it', 'auto')
     .option('--mode <mode>', 'snap sampling mode: majority or center', 'majority')
     .option('-c, --colors <n>', 'quantize to N colors using Median-Cut')
-    .option('-p, --palette <name|path>', 'built-in palette name or custom .hex/.gpl file')
+    .option('-p, --palette <name|path>', 'built-in palette name or custom .hex/.gpl/.pal file')
     .option('--metric <metric>', 'palette distance metric: euclidean or perceptual', 'euclidean')
     .option('--alpha-threshold <0-255>', 'alpha cutoff for crisp 1-bit transparency', '128')
     .option('--outline <hex>', 'add a 1px outer outline in this color (quote it, e.g. "#141013")')
     .option('--outline-mode <4|8>', 'outline connectivity: 4-way or 8-way', '4')
     .option('--outline-expand', 'expand the canvas by 1px so the outline is never clipped')
+    .option('--despeckle', 'remove stray isolated pixels after alpha cleanup', false)
+    .option('--trim', 'crop fully transparent borders from the output', false)
+    .option('--trim-padding <n>', 'transparent pixels kept around trimmed content (requires --trim)')
     .option('-s, --scale <n>', 'integer nearest-neighbor upscale after snapping', '1')
     .option('--slice <cols>x<rows>', 'slice one sprite sheet into uniform grid frames')
     .option('--tile <w>x<h>', 'slice one sprite sheet into fixed-size tiles')
+    .option('--margin <n>', 'transparent outer border to skip when slicing (--slice/--tile only)')
+    .option('--spacing <n>', 'transparent gap between sliced cells (--slice/--tile only)')
     .option('--pack', 'pack all inputs into a grid sprite sheet')
     .option('--columns <n>', 'number of columns for --pack')
+    .option('--padding <n>', 'transparent pixels between packed cells (--pack only)')
     .option('--format <format>', 'metadata format for --slice/--tile/--pack: phaser, godot, aseprite, unity')
-    .option('--fps <n>', 'frame rate used for --pack frame durations')
+    .option('--fps <n>', 'frame rate used for frame durations in --slice, --tile, and --pack')
     .option('--json', 'print a machine-readable JSON summary to stdout', false)
     .configureOutput({ writeOut, writeErr })
     .addHelpText(
@@ -858,16 +911,23 @@ Examples:
   # Convert one sprite: auto-detect grid, 32 colors, crisp alpha, 1px outline
   $ pixel-snap hero.png -o hero-clean.png --colors 32 --outline "#141013"
 
+  # Clean stray pixels and tighten the canvas before mapping to a palette
+  $ pixel-snap sprite.png -o clean.png --despeckle --trim --palette nyx8
+
   # Batch convert (globs are expanded internally on every OS)
   $ pixel-snap "./raw/*.png" -o ./clean/ --palette pico8 --scale 2 --json
 
   # Slice a sheet into frames plus metadata for Godot
   $ pixel-snap sheet.png --slice 4x4 -o ./frames/ --format godot
 
-  # Pack frames into a sheet plus metadata for Aseprite at 10 FPS
-  $ pixel-snap ./frames/*.png --pack -o sheet.png --columns 4 --fps 10 --format aseprite
+  # Slice a sheet exported with a 2px margin and 1px gaps at 12 FPS
+  $ pixel-snap sheet.png --slice 4x4 --margin 2 --spacing 1 -o ./frames/ --fps 12 --format aseprite
 
-Built-in palettes: pico8, gameboy, endesga32, sweetie16
+  # Pack frames into a sheet plus metadata for Aseprite at 10 FPS
+  $ pixel-snap ./frames/*.png --pack -o sheet.png --columns 4 --padding 1 --fps 10 --format aseprite
+
+Built-in palettes: pico8, gameboy, endesga32, sweetie16, cga, c64, zxspectrum, slso8, nyx8, steam-lords
+Palette files:     .hex (Lospec), .gpl (GIMP), .pal (JASC-PAL)
 Metadata formats:  phaser (default), godot, aseprite, unity`,
     )
     .exitOverride()

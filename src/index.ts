@@ -6,9 +6,11 @@ import type {
   SnapMode,
 } from './types';
 import { addOutline, cleanAlpha } from './core/alpha';
+import { despeckleWithInfo } from './core/despeckle';
 import { detectGrid } from './core/grid-detect';
 import { countColors, quantizeImage } from './core/quantize';
 import { snapToGrid, upscaleNearest } from './core/snap';
+import { trim } from './core/trim';
 import {
   assertInteger,
   assertPixelGrid,
@@ -51,6 +53,13 @@ export {
 } from './core/alpha';
 
 export {
+  despeckle,
+  despeckleWithInfo,
+} from './core/despeckle';
+
+export { trim } from './core/trim';
+
+export {
   METADATA_FORMATS,
   buildMetadata,
   buildMetadataJson,
@@ -67,6 +76,7 @@ export {
   loadPalette,
   parseGplPalette,
   parseHexPalette,
+  parseJascPalette,
   parsePalette,
   parsePaletteFile,
 } from './core/palettes';
@@ -88,9 +98,11 @@ function validateSnapMode(mode: SnapMode): SnapMode {
  *   1. Detect the block size (or use the explicit grid).
  *   2. Snap blocks to one pixel each (majority or center sampling).
  *   3. Clean alpha to crisp 1-bit transparency.
- *   4. Quantize colors with Median-Cut or map to a palette.
- *   5. Add an optional outer outline.
- *   6. Apply an optional integer nearest-neighbor upscale.
+ *   4. Optionally remove stray isolated pixels (despeckle).
+ *   5. Quantize colors with Median-Cut or map to a palette.
+ *   6. Add an optional outer outline.
+ *   7. Optionally crop fully transparent borders (trim).
+ *   8. Apply an optional integer nearest-neighbor upscale.
  */
 export function pixelSnapWithInfo(
   input: PixelGrid,
@@ -103,6 +115,19 @@ export function pixelSnapWithInfo(
   const alphaThreshold = options.alphaThreshold ?? 128;
   normalizeAlphaThreshold(alphaThreshold, 128, 'alphaThreshold');
   const scale = assertInteger(options.scale ?? 1, 'scale', 1);
+
+  const despeckleOption = options.despeckle;
+  if (
+    despeckleOption !== undefined &&
+    typeof despeckleOption !== 'boolean' &&
+    (typeof despeckleOption !== 'object' || despeckleOption === null)
+  ) {
+    throw new TypeError('despeckle must be a boolean or an options object.');
+  }
+  if (options.trimPadding !== undefined && !options.trim) {
+    throw new Error('trimPadding requires trim to be enabled (set trim: true).');
+  }
+  const trimPadding = assertInteger(options.trimPadding ?? 0, 'trimPadding', 0);
 
   if (options.colors !== undefined && options.palette !== undefined) {
     throw new Error('Specify either "colors" or "palette", not both.');
@@ -140,15 +165,29 @@ export function pixelSnapWithInfo(
   });
   const cleaned = cleanAlpha(snapped, { threshold: alphaThreshold });
 
+  let base = cleaned;
+  let despeckled = 0;
+  if (
+    despeckleOption === true ||
+    (typeof despeckleOption === 'object' && despeckleOption !== null)
+  ) {
+    const outcome = despeckleWithInfo(
+      cleaned,
+      despeckleOption === true ? {} : despeckleOption,
+    );
+    base = outcome.image;
+    despeckled = outcome.info.changed;
+  }
+
   let result: PixelGrid;
   if (options.colors !== undefined || options.palette !== undefined) {
-    result = quantizeImage(cleaned, {
+    result = quantizeImage(base, {
       colors: options.colors,
       palette: options.palette,
       metric: options.metric,
     });
   } else {
-    result = cleaned;
+    result = base;
   }
 
   if (options.outline !== undefined && options.outline !== null) {
@@ -158,6 +197,13 @@ export function pixelSnapWithInfo(
       options.outlineMode ?? 4,
       options.outlineExpand ?? false,
     );
+  }
+
+  let trimmed = false;
+  if (options.trim) {
+    const trimResult = trim(result, { padding: trimPadding });
+    result = trimResult.image;
+    trimmed = trimResult.trimmed;
   }
 
   if (scale > 1) {
@@ -177,6 +223,8 @@ export function pixelSnapWithInfo(
     mode,
     scale,
     colors: countColors(result),
+    despeckled,
+    trimmed,
   };
 
   return { image: result, info };

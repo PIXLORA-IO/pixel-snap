@@ -75,9 +75,11 @@ function blitGrid(destination: PixelGrid, source: PixelGrid, x: number, y: numbe
  * Slices a uniform sprite sheet into individual frames.
  *
  * Specify either columns + rows (equal grid cells) or tileWidth + tileHeight
- * (fixed-size tiles). The sheet dimensions must divide evenly; partial tiles
- * are rejected rather than silently cropped. A string like "4x4" is shorthand
- * for columns x rows.
+ * (fixed-size tiles). Optional margin skips an outer border and spacing skips
+ * transparent gutters between cells (for sheets exported with padding or
+ * spacing). The usable area must divide evenly; partial tiles are rejected
+ * rather than silently cropped. A string like "4x4" is shorthand for
+ * columns x rows. Optional duration is attached to every sliced frame.
  */
 export function sliceSheet(image: PixelGrid, options: SliceOptions | string): SlicedSheet {
   assertPixelGrid(image);
@@ -101,6 +103,25 @@ export function sliceSheet(image: PixelGrid, options: SliceOptions | string): Sl
     throw new Error('Specify columns and rows, or tileWidth and tileHeight.');
   }
 
+  const margin = assertInteger(opts.margin ?? 0, 'margin', 0);
+  const spacing = assertInteger(opts.spacing ?? 0, 'spacing', 0);
+  const duration = opts.duration;
+  if (
+    duration !== undefined &&
+    (typeof duration !== 'number' || !Number.isFinite(duration) || duration <= 0)
+  ) {
+    throw new RangeError('duration must be a positive number of milliseconds when provided.');
+  }
+
+  const usableWidth = image.width - margin * 2;
+  const usableHeight = image.height - margin * 2;
+  if (usableWidth <= 0 || usableHeight <= 0) {
+    throw new RangeError(
+      `Margin ${margin} leaves no content area inside the ${image.width}x${image.height} sheet.`,
+    );
+  }
+  const decorator = margin > 0 || spacing > 0 ? ` with margin ${margin} and spacing ${spacing}` : '';
+
   let columns: number;
   let rows: number;
   let frameWidth: number;
@@ -112,33 +133,48 @@ export function sliceSheet(image: PixelGrid, options: SliceOptions | string): Sl
     }
     columns = assertInteger(opts.columns, 'columns', 1);
     rows = assertInteger(opts.rows, 'rows', 1);
-    if (image.width % columns !== 0 || image.height % rows !== 0) {
+    const contentWidth = usableWidth - spacing * (columns - 1);
+    const contentHeight = usableHeight - spacing * (rows - 1);
+    if (
+      contentWidth <= 0 ||
+      contentHeight <= 0 ||
+      contentWidth % columns !== 0 ||
+      contentHeight % rows !== 0
+    ) {
       throw new RangeError(
-        `Sheet dimensions ${image.width}x${image.height} are not evenly divisible by a ${columns}x${rows} grid.`,
+        `Sheet dimensions ${image.width}x${image.height}${decorator} are not evenly divisible by a ${columns}x${rows} grid.`,
       );
     }
-    frameWidth = image.width / columns;
-    frameHeight = image.height / rows;
+    frameWidth = contentWidth / columns;
+    frameHeight = contentHeight / rows;
   } else {
     if (opts.tileWidth === undefined || opts.tileHeight === undefined) {
       throw new Error('Both tileWidth and tileHeight must be specified together.');
     }
     const tileWidth = assertInteger(opts.tileWidth, 'tileWidth', 1);
     const tileHeight = assertInteger(opts.tileHeight, 'tileHeight', 1);
-    if (tileWidth > image.width || tileHeight > image.height) {
+    if (tileWidth > usableWidth || tileHeight > usableHeight) {
+      if (margin === 0 && spacing === 0) {
+        throw new RangeError(
+          `Tile size ${tileWidth}x${tileHeight} is larger than the sheet (${image.width}x${image.height}).`,
+        );
+      }
+      const areaNote = margin > 0 ? ` after ${margin}px margin` : '';
       throw new RangeError(
-        `Tile size ${tileWidth}x${tileHeight} is larger than the sheet (${image.width}x${image.height}).`,
+        `Tile size ${tileWidth}x${tileHeight} is larger than the usable sheet area (${usableWidth}x${usableHeight}${areaNote}).`,
       );
     }
-    if (image.width % tileWidth !== 0 || image.height % tileHeight !== 0) {
+    const stepX = tileWidth + spacing;
+    const stepY = tileHeight + spacing;
+    if ((usableWidth + spacing) % stepX !== 0 || (usableHeight + spacing) % stepY !== 0) {
       throw new RangeError(
-        `Sheet dimensions ${image.width}x${image.height} are not evenly divisible by tile size ${tileWidth}x${tileHeight}.`,
+        `Sheet dimensions ${image.width}x${image.height}${decorator} are not evenly divisible by tile size ${tileWidth}x${tileHeight}.`,
       );
     }
     frameWidth = tileWidth;
     frameHeight = tileHeight;
-    columns = image.width / tileWidth;
-    rows = image.height / tileHeight;
+    columns = (usableWidth + spacing) / stepX;
+    rows = (usableHeight + spacing) / stepY;
   }
 
   const prefix = normalizePrefix(opts.namePrefix);
@@ -148,9 +184,9 @@ export function sliceSheet(image: PixelGrid, options: SliceOptions | string): Sl
   for (let row = 0; row < rows; row += 1) {
     for (let column = 0; column < columns; column += 1) {
       const index = row * columns + column;
-      const x = column * frameWidth;
-      const y = row * frameHeight;
-      frames.push({
+      const x = margin + column * (frameWidth + spacing);
+      const y = margin + row * (frameHeight + spacing);
+      const frame: SpriteFrame = {
         name: makeFrameName(prefix, index, total),
         index,
         x,
@@ -158,7 +194,9 @@ export function sliceSheet(image: PixelGrid, options: SliceOptions | string): Sl
         width: frameWidth,
         height: frameHeight,
         image: cropGrid(image, x, y, frameWidth, frameHeight),
-      });
+      };
+      if (duration !== undefined) frame.duration = duration;
+      frames.push(frame);
     }
   }
 

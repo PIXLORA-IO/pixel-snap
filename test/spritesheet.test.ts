@@ -149,6 +149,94 @@ describe('sliceSheet', () => {
     expect(strip.frames).toHaveLength(3);
   });
 
+  it('supports margin and spacing for padded sheets', () => {
+    // 8x8 sheet: 2x2 frames at (1,1), (5,1), (1,5), (5,5) with 1px margin and 2px gaps.
+    const sheet = makeImage(8, 8);
+    fillRect(sheet, 1, 1, 2, 2, RED);
+    fillRect(sheet, 5, 1, 2, 2, GREEN);
+    fillRect(sheet, 1, 5, 2, 2, BLUE);
+    fillRect(sheet, 5, 5, 2, 2, WHITE);
+
+    const byGrid = sliceSheet(sheet, { columns: 2, rows: 2, margin: 1, spacing: 2 });
+    expect(byGrid.width).toBe(8);
+    expect(byGrid.height).toBe(8);
+    expect(byGrid.columns).toBe(2);
+    expect(byGrid.rows).toBe(2);
+    expect(byGrid.frameWidth).toBe(2);
+    expect(byGrid.frameHeight).toBe(2);
+    expect(byGrid.frames.map((frame) => [frame.x, frame.y])).toEqual([
+      [1, 1],
+      [5, 1],
+      [1, 5],
+      [5, 5],
+    ]);
+    expect(getPixel(byGrid.frames[0]!.image, 0, 0)).toEqual(RED);
+    expect(getPixel(byGrid.frames[1]!.image, 1, 1)).toEqual(GREEN);
+    expect(getPixel(byGrid.frames[2]!.image, 0, 1)).toEqual(BLUE);
+    expect(getPixel(byGrid.frames[3]!.image, 1, 0)).toEqual(WHITE);
+
+    const byTiles = sliceSheet(sheet, {
+      tileWidth: 2,
+      tileHeight: 2,
+      margin: 1,
+      spacing: 2,
+    });
+    expect(byTiles.columns).toBe(2);
+    expect(byTiles.rows).toBe(2);
+    expect(byTiles.frameWidth).toBe(2);
+    expect(byTiles.frameHeight).toBe(2);
+    expect(byTiles.frames.map((frame) => [frame.x, frame.y])).toEqual([
+      [1, 1],
+      [5, 1],
+      [1, 5],
+      [5, 5],
+    ]);
+    expect(getPixel(byTiles.frames[3]!.image, 1, 1)).toEqual(WHITE);
+  });
+
+  it('attaches duration to sliced frames when provided', () => {
+    const sheet = makeQuadrantSheet();
+    const plain = sliceSheet(sheet, '2x2');
+    expect(plain.frames[0]!.duration).toBeUndefined();
+    expect(plain.frames[0]).not.toHaveProperty('duration');
+
+    const timed = sliceSheet(sheet, { columns: 2, rows: 2, margin: 0, spacing: 0, duration: 80 });
+    expect(timed.frames).toHaveLength(4);
+    expect(timed.frames.map((frame) => frame.duration)).toEqual([80, 80, 80, 80]);
+  });
+
+  it('validates margin, spacing, and duration options', () => {
+    const sheet = makeImage(8, 8, RED);
+    expect(() => sliceSheet(sheet, { columns: 2, rows: 2, margin: 4 })).toThrow(
+      /Margin 4 leaves no content area/,
+    );
+    expect(() => sliceSheet(sheet, { columns: 2, rows: 2, margin: 1, spacing: 1 })).toThrow(
+      /with margin 1 and spacing 1 are not evenly divisible/,
+    );
+    expect(() => sliceSheet(sheet, { columns: 2, rows: 2, spacing: 10 })).toThrow(
+      /not evenly divisible/,
+    );
+    expect(() => sliceSheet(sheet, { tileWidth: 7, tileHeight: 7, margin: 1 })).toThrow(
+      /larger than the usable sheet area .*after 1px margin/,
+    );
+    expect(() => sliceSheet(sheet, { tileWidth: 4, tileHeight: 4, margin: 1 })).toThrow(
+      /with margin 1 and spacing 0/,
+    );
+    expect(() => sliceSheet(sheet, { columns: 2, rows: 2, margin: -1 })).toThrow(RangeError);
+    expect(() => sliceSheet(sheet, { columns: 2, rows: 2, margin: 1.5 })).toThrow(RangeError);
+    expect(() => sliceSheet(sheet, { columns: 2, rows: 2, spacing: -1 })).toThrow(RangeError);
+    expect(() => sliceSheet(sheet, { columns: 2, rows: 2, duration: 0 })).toThrow(
+      /duration must be a positive number/,
+    );
+    expect(() => sliceSheet(sheet, { columns: 2, rows: 2, duration: -5 })).toThrow(RangeError);
+    expect(() => sliceSheet(sheet, { columns: 2, rows: 2, duration: Number.NaN })).toThrow(
+      RangeError,
+    );
+    expect(() =>
+      sliceSheet(sheet, { columns: 2, rows: 2, duration: 'fast' as never }),
+    ).toThrow(RangeError);
+  });
+
   it('returns independent frame buffers', () => {
     const sheet = makeQuadrantSheet();
     const sliced = sliceSheet(sheet, { columns: 2, rows: 2 });

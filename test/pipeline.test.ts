@@ -47,6 +47,8 @@ describe('pixelSnap pipeline', () => {
       mode: 'majority',
       scale: 2,
       colors: 2,
+      despeckled: 0,
+      trimmed: false,
     });
 
     // Center red pixel upscaled 2x is at (2..3, 2..3).
@@ -114,6 +116,66 @@ describe('pixelSnap pipeline', () => {
     expect(getPixel(kept, 0, 0)[3]).toBe(255);
   });
 
+  it('despeckles stray pixels after snapping and reports the count', () => {
+    const input = makeImage(4, 4);
+    fillRect(input, 0, 0, 2, 2, GREEN);
+    setPixel(input, 3, 3, RED);
+
+    const { image, info } = pixelSnapWithInfo(input, { grid: 1, despeckle: true });
+    expect(info.despeckled).toBe(1);
+    expect(info.trimmed).toBe(false);
+    expect(getPixel(image, 3, 3)).toEqual(CLEAR);
+    expect(getPixel(image, 0, 0)).toEqual(GREEN);
+    // Input is never mutated.
+    expect(getPixel(input, 3, 3)).toEqual(RED);
+
+    // despeckle: false keeps the pixel.
+    const kept = pixelSnapWithInfo(input, { grid: 1, despeckle: false });
+    expect(kept.info.despeckled).toBe(0);
+    expect(getPixel(kept.image, 3, 3)).toEqual(RED);
+
+    // An options object is forwarded to despeckle.
+    const speck = makeImage(4, 4);
+    setPixel(speck, 1, 1, RED);
+    setPixel(speck, 2, 1, RED);
+    const eroded = pixelSnapWithInfo(speck, { grid: 1, despeckle: { minNeighbors: 2 } });
+    expect(eroded.info.despeckled).toBe(2);
+    expect(getPixel(eroded.image, 1, 1)).toEqual(CLEAR);
+    expect(getPixel(eroded.image, 2, 1)).toEqual(CLEAR);
+  });
+
+  it('trims transparent borders after outlining and before upscaling', () => {
+    const input = makeImage(5, 5);
+    setPixel(input, 2, 2, RED);
+
+    const plain = pixelSnapWithInfo(input, { grid: 1, trim: true });
+    expect(plain.info.trimmed).toBe(true);
+    expect(plain.info.snappedWidth).toBe(5);
+    expect(plain.info.snappedHeight).toBe(5);
+    expect(plain.info.outputWidth).toBe(1);
+    expect(plain.info.outputHeight).toBe(1);
+    expect(getPixel(plain.image, 0, 0)).toEqual(RED);
+
+    const padded = pixelSnapWithInfo(input, { grid: 1, trim: true, trimPadding: 1, scale: 2 });
+    expect(padded.info.trimmed).toBe(true);
+    expect(padded.info.outputWidth).toBe(6);
+    expect(padded.info.outputHeight).toBe(6);
+    expect(getPixel(padded.image, 2, 2)).toEqual(RED);
+    expect(getPixel(padded.image, 0, 0)).toEqual(CLEAR);
+    expect(getPixel(padded.image, 5, 5)).toEqual(CLEAR);
+
+    const outlined = pixelSnapWithInfo(input, { grid: 1, trim: true, outline: '#000000' });
+    expect(outlined.info.trimmed).toBe(true);
+    expect(outlined.info.outputWidth).toBe(3);
+    expect(outlined.info.outputHeight).toBe(3);
+    expect(getPixel(outlined.image, 1, 1)).toEqual(RED);
+    expect(getPixel(outlined.image, 1, 0)).toEqual(BLACK);
+
+    const alreadyTight = pixelSnapWithInfo(makeQuadrantImage(4), { grid: 4, trim: true });
+    expect(alreadyTight.info.trimmed).toBe(false);
+    expect(alreadyTight.info.outputWidth).toBe(2);
+  });
+
   it('validates pipeline options', () => {
     const input = makeQuadrantImage(4);
     expect(() => pixelSnap(input, { colors: 4, palette: 'pico8' })).toThrow(/not both/);
@@ -128,6 +190,11 @@ describe('pixelSnap pipeline', () => {
     expect(() => pixelSnap(input, { outline: '#000000', outlineMode: 6 as never })).toThrow(
       RangeError,
     );
+    expect(() => pixelSnap(input, { despeckle: 'yes' as never })).toThrow(
+      /despeckle must be a boolean or an options object/,
+    );
+    expect(() => pixelSnap(input, { trimPadding: 1 })).toThrow(/trimPadding requires trim/);
+    expect(() => pixelSnap(input, { trim: true, trimPadding: -1 })).toThrow(RangeError);
     expect(() => pixelSnap(null as never)).toThrow(TypeError);
   });
 });

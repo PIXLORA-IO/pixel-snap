@@ -71,6 +71,50 @@ export interface AlphaCleanupOptions {
   threshold?: number;
 }
 
+export interface DespeckleOptions {
+  /**
+   * Minimum number of same-color neighbors (counted in the chosen
+   * neighborhood) a visible pixel needs to survive. Higher values remove
+   * larger specks but may erode 1px line details. Defaults to 1.
+   */
+  minNeighbors?: number;
+  /** Neighborhood connectivity: 4 (orthogonal) or 8 (includes diagonals). Defaults to 8. */
+  connectivity?: OutlineMode;
+  /** Number of cleanup passes; each pass works on the previous pass result. Defaults to 1. */
+  passes?: number;
+  /** Alpha cutoff (0-255) used to classify pixels as visible or transparent. Defaults to 128. */
+  alphaThreshold?: number;
+}
+
+export interface DespeckleInfo {
+  /** Number of pixels that were removed or recolored across all passes. */
+  changed: number;
+}
+
+export interface DespeckleResult {
+  image: PixelGrid;
+  info: DespeckleInfo;
+}
+
+export interface TrimOptions {
+  /** Alpha cutoff (0-255) used to decide which pixels count as content. Defaults to 1. */
+  alphaThreshold?: number;
+  /** Transparent pixels kept around the content on each side (clamped to the source bounds). Defaults to 0. */
+  padding?: number;
+}
+
+export interface TrimResult {
+  image: PixelGrid;
+  /** Horizontal offset of the trimmed image inside the source image. */
+  x: number;
+  /** Vertical offset of the trimmed image inside the source image. */
+  y: number;
+  width: number;
+  height: number;
+  /** True when the crop is smaller than the source image. */
+  trimmed: boolean;
+}
+
 export interface QuantizeOptions {
   /** Number of colors for Median-Cut quantization (1-65536). Mutually exclusive with palette. */
   colors?: number;
@@ -101,6 +145,12 @@ export interface PixelSnapOptions {
   outlineMode?: OutlineMode;
   /** Expand the canvas by 1px on every side so the outline is never clipped. Defaults to false. */
   outlineExpand?: boolean;
+  /** Remove stray isolated pixels after alpha cleanup. Pass true for defaults or options. */
+  despeckle?: boolean | DespeckleOptions;
+  /** Crop fully transparent borders after outlining and before upscaling. Defaults to false. */
+  trim?: boolean;
+  /** Transparent pixels kept around trimmed content. Requires trim. Defaults to 0. */
+  trimPadding?: number;
 }
 
 export interface PixelSnapInfo {
@@ -116,6 +166,10 @@ export interface PixelSnapInfo {
   mode: SnapMode;
   scale: number;
   colors: number;
+  /** Pixels removed or recolored by despeckle (0 when despeckling is off). */
+  despeckled: number;
+  /** True when trimming removed at least one transparent border row or column. */
+  trimmed: boolean;
 }
 
 export interface PixelSnapResult {
@@ -159,6 +213,12 @@ export interface SliceOptions {
   tileHeight?: number;
   /** Prefix for generated frame names. Defaults to "frame". */
   namePrefix?: string;
+  /** Transparent outer border (in pixels) to skip on every side. Defaults to 0. */
+  margin?: number;
+  /** Transparent gap (in pixels) between adjacent frame columns and rows. Defaults to 0. */
+  spacing?: number;
+  /** Frame duration in milliseconds attached to every sliced frame (optional). */
+  duration?: number;
 }
 
 export interface PackFrameInput {

@@ -13,6 +13,7 @@ import {
   medianCut,
   parseGplPalette,
   parseHexPalette,
+  parseJascPalette,
   parsePalette,
   parsePaletteFile,
   quantizeImage,
@@ -256,12 +257,29 @@ describe('mapToPalette and countColors', () => {
 
 describe('built-in palettes', () => {
   it('exposes the expected palettes and sizes', () => {
-    expect(BUILTIN_PALETTE_NAMES).toEqual(['pico8', 'gameboy', 'endesga32', 'sweetie16']);
+    expect(BUILTIN_PALETTE_NAMES).toEqual([
+      'pico8',
+      'gameboy',
+      'endesga32',
+      'sweetie16',
+      'cga',
+      'c64',
+      'zxspectrum',
+      'slso8',
+      'nyx8',
+      'steam-lords',
+    ]);
     expect(PALETTES).toBe(BUILTIN_PALETTES);
     expect(getBuiltinPalette('pico8').colors).toHaveLength(16);
     expect(getBuiltinPalette('gameboy').colors).toHaveLength(4);
     expect(getBuiltinPalette('endesga32').colors).toHaveLength(32);
     expect(getBuiltinPalette('sweetie16').colors).toHaveLength(16);
+    expect(getBuiltinPalette('cga').colors).toHaveLength(4);
+    expect(getBuiltinPalette('c64').colors).toHaveLength(16);
+    expect(getBuiltinPalette('zxspectrum').colors).toHaveLength(15);
+    expect(getBuiltinPalette('slso8').colors).toHaveLength(8);
+    expect(getBuiltinPalette('nyx8').colors).toHaveLength(8);
+    expect(getBuiltinPalette('steam-lords').colors).toHaveLength(16);
   });
 
   it('contains the canonical palette colors', () => {
@@ -277,6 +295,22 @@ describe('built-in palettes', () => {
     expect(pico8[15]).toEqual({ r: 255, g: 204, b: 170 });
     expect(getBuiltinPalette('endesga32').colors[0]).toEqual({ r: 190, g: 74, b: 47 });
     expect(getBuiltinPalette('sweetie16').colors[0]).toEqual({ r: 26, g: 28, b: 44 });
+    expect(getBuiltinPalette('cga').colors).toEqual([
+      { r: 0, g: 0, b: 0 },
+      { r: 85, g: 255, b: 255 },
+      { r: 255, g: 85, b: 255 },
+      { r: 255, g: 255, b: 255 },
+    ]);
+    expect(getBuiltinPalette('c64').colors[4]).toEqual({ r: 255, g: 255, b: 255 });
+    expect(getBuiltinPalette('c64').colors[15]).toEqual({ r: 160, g: 87, b: 163 });
+    expect(getBuiltinPalette('zxspectrum').colors[1]).toEqual({ r: 0, g: 0, b: 216 });
+    expect(getBuiltinPalette('zxspectrum').colors[14]).toEqual({ r: 255, g: 255, b: 255 });
+    expect(getBuiltinPalette('slso8').colors[0]).toEqual({ r: 13, g: 43, b: 69 });
+    expect(getBuiltinPalette('slso8').colors[7]).toEqual({ r: 255, g: 236, b: 214 });
+    expect(getBuiltinPalette('nyx8').colors[0]).toEqual({ r: 8, g: 20, b: 30 });
+    expect(getBuiltinPalette('nyx8').colors[3]).toEqual({ r: 246, g: 214, b: 189 });
+    expect(getBuiltinPalette('steam-lords').colors[0]).toEqual({ r: 33, g: 59, b: 37 });
+    expect(getBuiltinPalette('steam-lords').colors[15]).toEqual({ r: 192, g: 209, b: 204 });
   });
 
   it('resolves aliases case-insensitively', () => {
@@ -288,6 +322,14 @@ describe('built-in palettes', () => {
     expect(getBuiltinPalette('endesga-32').name).toBe('endesga32');
     expect(getBuiltinPalette('edg32').name).toBe('endesga32');
     expect(getBuiltinPalette('sweetie_16').name).toBe('sweetie16');
+    expect(getBuiltinPalette('CGA').name).toBe('cga');
+    expect(getBuiltinPalette('Commodore 64').name).toBe('c64');
+    expect(getBuiltinPalette('C64').name).toBe('c64');
+    expect(getBuiltinPalette('ZX Spectrum').name).toBe('zxspectrum');
+    expect(getBuiltinPalette('spectrum').name).toBe('zxspectrum');
+    expect(getBuiltinPalette('SLSO-8').name).toBe('slso8');
+    expect(getBuiltinPalette('Nyx 8').name).toBe('nyx8');
+    expect(getBuiltinPalette('Steam Lords').name).toBe('steam-lords');
   });
 
   it('returns fresh copies so callers cannot mutate the presets', () => {
@@ -396,6 +438,55 @@ describe('palette parsers and loaders', () => {
     expect(() => parseGplPalette(42 as never)).toThrow(TypeError);
   });
 
+  it('parses JASC-PAL .pal palettes', () => {
+    const text = [
+      'JASC-PAL',
+      '0100',
+      '3',
+      '255 0 77',
+      '0 255 128',
+      '17\t34\t51',
+      '',
+    ].join('\r\n');
+
+    const palette = parseJascPalette(text, 'fallback');
+    expect(palette.name).toBe('fallback');
+    expect(palette.colors).toEqual([
+      { r: 255, g: 0, b: 77 },
+      { r: 0, g: 255, b: 128 },
+      { r: 17, g: 34, b: 51 },
+    ]);
+
+    const withBom = parseJascPalette('\uFEFFjasc-pal\n0100\n1\n0 0 0\n', 'x');
+    expect(withBom.name).toBe('x');
+    expect(withBom.colors).toEqual([{ r: 0, g: 0, b: 0 }]);
+  });
+
+  it('rejects malformed .pal palettes', () => {
+    expect(() => parseJascPalette('')).toThrow(/line 1 must be the "JASC-PAL" header/);
+    expect(() => parseJascPalette('0100\n1\n0 0 0')).toThrow(
+      /line 1 must be the "JASC-PAL" header/,
+    );
+    expect(() => parseJascPalette('JASC-PAL\nversion\n1\n0 0 0')).toThrow(
+      /line 2 must be the version number/,
+    );
+    expect(() => parseJascPalette('JASC-PAL\n0100\nmany\n0 0 0')).toThrow(
+      /line 3 must be the color count/,
+    );
+    expect(() => parseJascPalette('JASC-PAL\n0100\n0\n')).toThrow(/does not contain any colors/);
+    expect(() => parseJascPalette('JASC-PAL\n0100\n2\n0 0 0\n')).toThrow(
+      /expected 2 colors but found 1/,
+    );
+    expect(() => parseJascPalette('JASC-PAL\n0100\n1\n0 0 0\n1 1 1')).toThrow(
+      /unexpected content after 1 colors/,
+    );
+    expect(() => parseJascPalette('JASC-PAL\n0100\n1\n0 0')).toThrow(/Expected "R G B"/);
+    expect(() => parseJascPalette('JASC-PAL\n0100\n1\n256 0 0')).toThrow(
+      /channels must be 0-255/,
+    );
+    expect(() => parseJascPalette(42 as never)).toThrow(TypeError);
+  });
+
   it('auto-detects palette format in parsePalette', () => {
     const gpl = parsePalette('\n  GIMP Palette\nName: Auto\n10 20 30\n', undefined, 'ignored');
     expect(gpl.name).toBe('Auto');
@@ -410,6 +501,15 @@ describe('palette parsers and loaders', () => {
 
     expect(parsePalette('ff0000', 'hex').colors).toEqual([{ r: 255, g: 0, b: 0 }]);
     expect(() => parsePalette('ff0000', 'gpl')).toThrow(/GIMP Palette/);
+
+    const jasc = parsePalette('\nJASC-PAL\n0100\n1\n1 2 3\n', undefined, 'auto');
+    expect(jasc.name).toBe('auto');
+    expect(jasc.colors).toEqual([{ r: 1, g: 2, b: 3 }]);
+    expect(parsePalette('JASC-PAL\n0100\n1\n9 8 7\n', 'pal').colors).toEqual([
+      { r: 9, g: 8, b: 7 },
+    ]);
+    expect(() => parsePalette('ff0000', 'pal')).toThrow(/JASC-PAL/);
+    expect(() => parsePalette('ff0000', 'xyz' as never)).toThrow(/Unsupported palette format/);
   });
 
   it('reads palette files by extension and auto-detects unknown extensions', () => {
@@ -433,6 +533,16 @@ describe('palette parsers and loaders', () => {
     expect(parsePaletteFile(unknownPath)).toEqual({
       name: 'unknown',
       colors: [{ r: 1, g: 2, b: 3 }],
+    });
+
+    const jascPath = path.join(dir, 'jasc.pal');
+    writeFileSync(jascPath, 'JASC-PAL\n0100\n2\n9 8 7\n6 5 4\n', 'utf8');
+    expect(parsePaletteFile(jascPath)).toEqual({
+      name: 'jasc',
+      colors: [
+        { r: 9, g: 8, b: 7 },
+        { r: 6, g: 5, b: 4 },
+      ],
     });
 
     expect(() => parsePaletteFile(path.join(dir, 'missing.hex'))).toThrow(
