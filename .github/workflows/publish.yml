@@ -1,0 +1,45 @@
+name: Publish
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    name: Publish to npm
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          registry-url: https://registry.npmjs.org
+
+      - name: Verify tag matches package version
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          node -e "const pkg = require('./package.json'); const tag = process.env.TAG.replace(/^v/, ''); if (pkg.version !== tag) { console.error('Tag ' + tag + ' does not match package.json version ' + pkg.version); process.exit(1); } console.log('Tag matches package version ' + pkg.version);"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -z "$NODE_AUTH_TOKEN" ]; then
+            echo "::error::Repository secret NPM_TOKEN is not configured. Add an npm granular access token with publish rights for pixel-snap under Settings -> Secrets and variables -> Actions, then re-run this workflow."
+            exit 1
+          fi
+          npm publish --provenance --access public

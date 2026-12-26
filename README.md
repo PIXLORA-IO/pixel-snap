@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3b82f6?style=flat&labelColor=30363d" alt="License: MIT" /></a>
-  <a href="https://www.npmjs.com/package/pixel-snap"><img src="https://img.shields.io/npm/v/pixel-snap?style=flat&label=npm&labelColor=30363d&color=cb3837" alt="npm version" /></a>
+  <a href="https://www.npmjs.com/package/pixel-snap"><img src="https://img.shields.io/badge/npm-not%20published%20yet-cb3837?style=flat&labelColor=30363d" alt="npm: not published yet" /></a>
   <a href="https://nodejs.org"><img src="https://img.shields.io/badge/node-%3E%3D18-3fb950?style=flat&labelColor=30363d" alt="Node.js >= 18" /></a>
   <a href="package.json"><img src="https://img.shields.io/badge/dependencies-2-8b5cf6?style=flat&labelColor=30363d" alt="Dependencies: 2" /></a>
 </p>
@@ -33,18 +33,24 @@
 
 Requires **Node.js 18 or newer**.
 
+> **Not on npm yet.** Until the npm release goes live, install straight from GitHub — npm clones the repository and builds it locally through its `prepare` script.
+
 ```bash
 # Run the CLI without installing
-npx pixel-snap --help
+npx github:PIXLORA-IO/pixel-snap --help
 
 # Or install it globally
-npm install -g pixel-snap
+npm install -g github:PIXLORA-IO/pixel-snap
 
 # Use it as a library in your project
-npm install pixel-snap
+npm install github:PIXLORA-IO/pixel-snap
 ```
 
+Once published, the shorter `npx pixel-snap`, `npm install -g pixel-snap`, and `npm install pixel-snap` commands will work as usual.
+
 ## Quick start
+
+> Until the npm release is live, run the examples below with `npx github:PIXLORA-IO/pixel-snap` instead of `npx pixel-snap` (or install it globally from GitHub as shown above).
 
 Convert one sprite — auto-detect the grid, clean alpha, reduce to 32 colors, and add a 1px outline:
 
